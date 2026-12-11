@@ -24,30 +24,42 @@ LINE = (
 OUTPUT_NAME = "entry.txt"
 
 
+def validate(line: str) -> str | None:
+    """Return an error message if the recipe line breaks a gate, else None."""
+    if not 1 <= len(line) <= 160:
+        return f"line is {len(line)} characters, must be 1-160"
+    if not line.strip():
+        return "line is only whitespace"
+    if "\n" in line or "\r" in line:
+        return "line must be a single line"
+    for ingredient in ("spaghetti", "eggs", "parmesan"):
+        if ingredient not in line.lower():
+            return f"ingredient missing: {ingredient}"
+    if "off the heat" not in line:
+        return "elevating trick missing: off the heat"
+    return None
+
+
+def verify_roundtrip(path: str, data: bytes) -> str | None:
+    """Read the file back; return an error message if it differs, else None."""
+    with open(path, "rb") as f:
+        back = f.read()
+    if back != data:
+        return "round-trip bytes differ"
+    if back.decode("utf-8") != LINE:
+        return "decoded text differs"
+    return None
+
+
 def main() -> int:
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, OUTPUT_NAME)
 
     # Self-checks before writing.
-    if not 1 <= len(LINE) <= 160:
-        print(
-            f"error: line is {len(LINE)} characters, must be 1-160",
-            file=sys.stderr,
-        )
-        return 1
-    if not LINE.strip():
-        print("error: line is only whitespace", file=sys.stderr)
-        return 1
-    if "\n" in LINE or "\r" in LINE:
-        print("error: line must be a single line", file=sys.stderr)
-        return 1
-    for ingredient in ("spaghetti", "eggs", "parmesan"):
-        if ingredient not in LINE.lower():
-            print(f"error: ingredient missing: {ingredient}", file=sys.stderr)
-            return 1
-    if "off the heat" not in LINE:
-        print("error: elevating trick missing: off the heat", file=sys.stderr)
+    error = validate(LINE)
+    if error is not None:
+        print(f"error: {error}", file=sys.stderr)
         return 1
 
     data = LINE.encode("utf-8")
@@ -57,13 +69,9 @@ def main() -> int:
     os.chmod(path, 0o644)
 
     # Round-trip check: read it back and compare bytes and text.
-    with open(path, "rb") as f:
-        back = f.read()
-    if back != data:
-        print("error: round-trip bytes differ", file=sys.stderr)
-        return 1
-    if back.decode("utf-8") != LINE:
-        print("error: decoded text differs", file=sys.stderr)
+    error = verify_roundtrip(path, data)
+    if error is not None:
+        print(f"error: {error}", file=sys.stderr)
         return 1
 
     print(f"wrote {path} ({len(LINE)} characters, single line)")
